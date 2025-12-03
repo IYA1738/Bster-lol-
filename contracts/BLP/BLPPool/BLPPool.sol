@@ -2,7 +2,7 @@
 pragma solidity 0.8.30;
 
 import "contracts/BLP/BLPPool/IBLPPool.sol";
-import "contracts/BLP/BLPPool/utiles/BLPOwnable.sol";
+import "contracts/BLP/BLPPool/utils/BLPOwnable.sol";
 import "@openzeppelin/contracts/token/ERC20/ERC20.sol";
 
 contract BLPPool is IBLPPool, BLPOwnable , ERC20{
