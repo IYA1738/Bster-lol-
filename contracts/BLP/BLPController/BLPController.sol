@@ -32,9 +32,11 @@ contract BLPController is IBLPController{
     mapping(address => bool) public allowedAssets;
 
     event ReceivedETH(address indexed sender, uint256 amount);
+    event Redeemed(address indexed recipient, address indexed asset, uint256 amount);
 
     error InvalidAsset(address _asset);
     error ZeroAmount();
+    error ZeroAddress();
 
     modifier lock(){
         require(reentrancyGuard == 1, "BLP Controller: reentrancy is not allowed");
@@ -69,16 +71,10 @@ contract BLPController is IBLPController{
             revert ZeroAmount();
         }
 
-        uint256 mintAmount = _calcMintAmount(_asset, _amount);
-
-        uint256 feeAmount = _calcFeeAmount(mintAmount);
-
-        uint256 actualMintAmount = mintAmount - feeAmount;
-
-        _preDepositHook();
+        uint256 actualMintAmount = _preDepositHook();
 
         if(_asset != WETH){
-            IERC20(_asset).safeTransferFrom(_recipient, BLPPool, _amount);
+            IERC20(_asset).safeTransferFrom(_recipient, BLPPool, actualMintAmount);
         }
 
         IBLPPool(getBLPPool()).mintBLP(_recipient, actualMintAmount);
@@ -92,23 +88,63 @@ contract BLPController is IBLPController{
         emit ReceivedETH(msg.sender, msg.value);
     }
 
-
-    //这个逻辑是不对的
-    function _calcMintAmount(address asset, uint256 amount) private view returns(uint256){
-        uint256 nav = IValueInterpreter(VALUE_INTERPRETER).getNAV();
-        uint256 assetPrice = IValueInterpreter(VALUE_INTERPRETER).getAssetPrice(asset, DENOMINATION_ASSET);
-        uint256 assetValue = Math.mulDiv(amount, assetPrice, DECIMALS, Math.Rounding.Floor);
-        uint256 pricePerShare = Math.mulDiv(nav, DECIMALS, IERC20(BLPPool).totalSupply(), Math.Rounding.Ceil);
-        return Math.mulDiv(assetValue, DECIMALS, pricePerShare, Math.Rounding.Ceil);
-    }
-
-    function _calcFeeAmount(uint256 _mintAmount) private view returns(uint256){
-        uint256 fee = IFeeManager(FEE_MANAGER).getFee(address(this),_mintAmount);
-        return fee;
-    }
-
     function redeem(address _recipient, address _asset, uint256 _amount) external override lock{
+        if(allowedAssets[_asset] == false){
+            revert InvalidAsset(_asset);
+        }
+        if(_recipient == address(0)){
+            revert ZeroAddress();
+        }
+        if(_amount == 0){
+            revert ZeroAmount();
+        }
+        uint256 actualRedeemAmount = _preRedeemHook();
 
+        IBLPPool(getBLPPool()).burnBLP(msg.sender, actualRedeemAmount);
+
+        if(_asset != WETH){
+            IERC20(_asset).safeTransfer(_recipient, _amount);
+        } else {
+            IWETH(WETH).withdraw(_amount);
+            payable(_recipient).transfer(_amount);
+        }
+
+        _postRedeemHook();
+        
+        emit Redeemed(_recipient, _asset, _amount);
+    }
+
+    function _preRedeemHook(address _asset, uint256 _shareAmount) private view returns(uint256){
+        uint256 nav = IValueInterpreter(VALUE_INTERPRETER).getNAV();
+        uint256 pricePerShare = Math.mulDiv(nav, DECIMALS, IERC20(getBLPPool()).totalSupply(), Math.Rounding.Ceil);
+        uint256 denominationAmount = Math.mulDiv(_shareAmount, pricePerShare, DECIMALS, Math.Rounding.Ceil); //Asset amount in denomination asset
+        uint256 pairRate = IValueInterpreter(VALUE_INTERPRETER).getAssetPrice(_asset, DENOMINATION_ASSET);
+        uint256 rawAssetAmount = Math.mulDiv(denominationAmount, DECIMALS, pairRate, Math.Rounding.Ceil); //convert to asset amount
+        uint256 fee = IFeeManager(FEE_MANAGER).calcRedeemAmountAfterFee(rawAssetAmount);
+        IFeeManager(FEE_MANAGER).chargeFee(IFeeManager.FeeType.LP_REDEEM_FEE, getBLPPool(), _asset, fee);
+        uint256 actualAssetAmount = rawAssetAmount - fee;
+        return actualAssetAmount;
+    }
+
+    function _postRedeemHook() private {
+        // Placeholder for post-redeem logic
+    }
+
+    function _preDepositHook(address _asset, uint256 _assetAmount) private {
+        uint256 nav = IValueInterpreter(VALUE_INTERPRETER).getNAV();
+        uint256 pricePerShare = Math.mulDiv(nav, DECIMALS, IERC20(getBLPPool()).totalSupply(), Math.Rounding.Ceil);
+        uint256 pairRate = IValueInterpreter(VALUE_INTERPRETER).getAssetPrice(_asset, DENOMINATION_ASSET);
+        uint256 denominationAmount = Math.mulDiv(_assetAmount, pairRate, DECIMALS, Math.Rounding.Ceil); //convert to denomination asset
+        uint256 rawSharesAmount = Math.mulDiv(denominationAmount, DECIMALS, pricePerShare, Math.Rounding.Ceil); //convert to shares
+        
+        uint256 fee = IFeeManager(FEE_MANAGER).calcDepositAmountAfterFee(rawSharesAmount);
+        IFeeManager(FEE_MANAGER).chargeFee(IFeeManager.FeeType.LP_DEPOSIT_FEE, getBLPPool(), address(getBLPPool()), fee);
+        uint256 actualSharesAmount = rawSharesAmount - fee;
+        return actualSharesAmount;
+    }
+
+    function _postDepositHook() private {
+        // Placeholder for post-deposit logic
     }
 
     function getBLPPool() external view returns(address){

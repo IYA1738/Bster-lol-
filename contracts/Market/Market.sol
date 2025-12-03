@@ -5,6 +5,7 @@ import "contracts/Market/IMarket.sol";
 import "contracts/Account/IAccountsManager.sol";
 import "contracts/Infrastructures/fee-manager/IFeeManager.sol";
 import "contracts/Infrastructures/positions-manager/IPositionsManager.sol";
+import "contracts/Liquidation/ILiquidation.sol";
 import "contracts/Infrastructures/price-feeds/IOraclesAggregator.sol";
 import "@openzeppelin/contracts/utils/math/Math.sol";
 
@@ -18,6 +19,7 @@ contract Market is IMarket{
     address public immutable ORACLES_AGGREGATOR;
     address public immutable POLICY_MANAGER;
     address public immutable ACCOUNT_MANAGER;
+    address public immutable LIQUIDATION;
 
     int256 public fundingRate;
     
@@ -74,12 +76,18 @@ contract Market is IMarket{
 
         uint256 actualAssetSize = Math.mulDiv(actualPositionSize, DECIMALS, pairRate, Math.Rounding.Ceil); //base on tokenA
 
-        //liquidationPrice ==
-
         if(actualAssetSize < _minAcceptableAmount){
             revert MinimumAcceptableAmountNotMet(actualAssetSize, _minAcceptableAmount);
         }
-        return liquidationPrice,pairRate;
+
+        uint256 liquidationPrice = ILiquidation(LIQUIDATION).calcLiquidationPrice(
+            address(this),
+            _userActionType,
+            _margin,
+            actualPositionSize
+        );
+
+        return liquidationPrice, pairRate;
     }
 
     function _postOpenPositionHook(IMarket.UserActionType _userActionType, uint256 _actualPositionSize) private{
