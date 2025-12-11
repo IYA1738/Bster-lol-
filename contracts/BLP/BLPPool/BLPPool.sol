@@ -41,7 +41,7 @@ contract BLPPool is IBLPPool, BLPOwnable , ERC20{
         return CONTROLLER;
     }
 
-    function getOwner() external view returns(address){
+    function getOwner() external view override returns(address){
         return super.getOwner();
     }
 

@@ -55,19 +55,19 @@ abstract contract BLPOwnable{
         emit OwnershipAccepted(previousOwner, owner);
     }
 
-    function getOwner() external view returns(address){
+    function getOwner() public view returns(address){
         return owner;
     }
 
-    function getPendingOwner() external view returns(address){
+    function getPendingOwner() public view returns(address){
         return pendingOwner;
     }
 
-    function getDelay() external view returns(uint256){
+    function getDelay() public view returns(uint256){
         return DELAY;
     }
 
-    function getExecutableTime() external view returns(uint256){
+    function getExecutableTime() public view returns(uint256){
         return executableTime;
     }
 }

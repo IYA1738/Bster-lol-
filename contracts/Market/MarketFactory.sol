@@ -8,12 +8,12 @@ contract MarketFactory{
     address public immutable MARKET_IMPL;
     address public immutable MARKET_CONFIGURATION;
     
-    event MarketCreated(address newMarket, address marketConfiguration);
+    event MarketCreated(address newMarket);
 
-    constructor(address _impl){
-        require(_impl != address(0) && marketConfiguration != address(0), "MarketFactory: Zero address");
+    constructor(address _impl, address _marketConfiguration){
+        require(_impl != address(0) && _marketConfiguration != address(0), "MarketFactory: Zero address");
         MARKET_IMPL = _impl;
-        MARKET_CONFIGURATION = marketConfiguration;
+        MARKET_CONFIGURATION = _marketConfiguration;
     }
 
     function createMarket() external returns(address){

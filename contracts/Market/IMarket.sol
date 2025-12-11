@@ -15,11 +15,7 @@ interface IMarket{
 
     function clostPosition() external;
 
-    function adjustLeverage() external;
+    function getLongOI() external view returns(uint256);
 
-    function addMargin() external;
-
-    function reduceMargin() external;
-
-    function liquidate() external;
+    function getShortOI() external view returns(uint256);
 }

@@ -2,8 +2,10 @@
 pragma solidity 0.8.30;
 
 import "contracts/Interface/AggregatorV3Interface.sol";
+import "contracts/Infrastructures/price-feeds/utils/OraclesAggregatorOwnerMixin.sol";
+import "contracts/Infrastructures/price-feeds/chainlink/IChainLinkPriceFeed.sol";
 
-contract ChainLinkPriceFeed {
+contract ChainLinkPriceFeed is IChainLinkPriceFeed, OraclesAggregatorOwnerMixin {
     mapping(address => mapping(address => address)) public priceFeeds; // tokenA => tokenB => priceFeedAddress
 
     address public oraclesAggregator;
@@ -20,7 +22,13 @@ contract ChainLinkPriceFeed {
         _;
     }
 
-    function getPrice(address _tokenA, address _tokenB) external view returns(uint256) onlyOraclesAggregator{
+    constructor(address _oraclesAggregator, uint256 _expiredTime) OraclesAggregatorOwnerMixin(_oraclesAggregator) {
+        require(_expiredTime <= MAX_EXPIRED_TIME, "ChainLinkPriceFeed: Exceeded maximum expired time");
+        oraclesAggregator = _oraclesAggregator;
+        expiredTime = _expiredTime;
+    }
+
+    function getPrice(address _tokenA, address _tokenB) external view onlyOraclesAggregator returns(uint256){
         require(priceFeeds[_tokenA][_tokenB] != address(0), "ChainLinkPriceFeed: Price feed not set for this pair");
         AggregatorV3Interface priceFeed = AggregatorV3Interface(priceFeeds[_tokenA][_tokenB]);
         (,int256 price,,uint256 updatedAt,) = priceFeed.latestRoundData();
@@ -30,13 +38,13 @@ contract ChainLinkPriceFeed {
         return uint256(price) * (10 ** (18 - decimals)); // Normalize to 18 decimals
     }
 
-    function setExpiredTime(uint256 _expiredTime) external {
+    function setExpiredTime(uint256 _expiredTime) external onlyOraclesAggregatorOwner{
         require(_expiredTime <= MAX_EXPIRED_TIME, "ChainLinkPriceFeed: Exceeded maximum expired time");
         expiredTime = _expiredTime;
         emit ExpiredTimeUpdated(_expiredTime);
     }
     
-    function setPriceFeed(address _tokenA, address _tokenB, address _priceFeed) external { //后面再考虑下绑定其他模块owner还是直接留个owner权限
+    function setPriceFeed(address _tokenA, address _tokenB, address _priceFeed) external onlyOraclesAggregatorOwner{ 
         require(_tokenA != address(0), "ChainLinkPriceFeed: Invalid tokenA");
         require(_tokenB != address(0), "ChainLinkPriceFeed: Invalid tokenB");
         require(_priceFeed != address(0), "ChainLinkPriceFeed: Invalid priceFeed");
@@ -45,9 +53,13 @@ contract ChainLinkPriceFeed {
         emit PriceFeedUpdated(_tokenA, _tokenB, _priceFeed);
     }
 
-    function setOraclesAggregator(address _oraclesAggregator) external { //同上
+    function setOraclesAggregator(address _oraclesAggregator) external onlyOraclesAggregatorOwner { 
         require(_oraclesAggregator != address(0), "ChainLinkPriceFeed: Invalid OraclesAggregator");
         oraclesAggregator = _oraclesAggregator;
         emit OraclesAggregatorUpdated(_oraclesAggregator);
+    }
+
+    function isPairExist(address _tokenA, address _tokenB) external view returns(bool){
+        return priceFeeds[_tokenA][_tokenB] != address(0);
     }
 }

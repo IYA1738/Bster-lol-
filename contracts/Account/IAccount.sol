@@ -9,4 +9,12 @@ interface IAccount{
     function withdraw() external;
 
     function transfer() external;
+
+    function getSpecificAssetBalance(address _asset) external view returns(uint256);
+
+    function lockMargin(uint256 _margin) external;
+
+    function unlockMargin(uint256 _margin) external;
+
+    function applyDelta(address _asset, int256 _delta) external;
 }

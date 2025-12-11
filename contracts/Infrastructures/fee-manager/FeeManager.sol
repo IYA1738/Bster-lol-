@@ -1,6 +1,8 @@
 //SPDX-License-Identifier:MIT
 pragma solidity 0.8.30;
 
+import "contracts/Infrastructures/fee-manager/IFeeManager.sol";
+
 contract FeeManager is IFeeManager{
     mapping(address => bool) public enableFeeForMarket;
     mapping(address => FeeInfoForMarket) public feeInfoForMarkets;
@@ -39,7 +41,7 @@ contract FeeManager is IFeeManager{
         address _market, 
         uint16 _maxDynamicFeeRate, 
         uint16 _openPositionFeeRate,
-         uint16 _closePositionFeeRate) public override onlyMarketConfiguration{
+         uint16 _closePositionFeeRate) external override onlyMarketConfiguration{
         require(_market != address(0), "Fee Manager: Invalid market address");
         require(enableFeeForMarket[_market] == false, "Fee Manager: Market already configured");
         enableFeeForMarket[_market] = true;
@@ -50,8 +52,13 @@ contract FeeManager is IFeeManager{
         emit MarketFeeConfigured(_market, _maxDynamicFeeRate, _openPositionFeeRate, _closePositionFeeRate);
     }
     
-    function getEnableFeeForMarket(address _market) public view override returns(bool){
+    function getEnableFeeForMarket(address _market) public view returns(bool){
         return enableFeeForMarket[_market];
+    }
+
+    function chargeFee(FeeType _feeType, address _payer, address _asset,uint256 _amount) external override returns(uint256){
+        // Implementation of fee charging logic
+        return 0;
     }
 }
 

@@ -6,13 +6,15 @@ import "contracts/Interface/IWETH.sol";
 import "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
 
+//暂时先只支持u本位开仓先
 contract Account{
     using SafeERC20 for IERC20;
 
-    bool onlyOnceInitialized;
+    address public immutable owner;
+    bool public onlyOnceInitialized;
 
-    address public constant denominationAssetForAccounting = 0x; //usdc address
-    address public constant WETH = 0x; //weth address
+    address public constant denominationAssetForAccounting = 0x833589fcd6edb6e08f4c7c32d4f71b54bda02913; //usdc address on Base mainnet
+    address public constant WETH = 0x4200000000000000000000000000000000000006; //weth address on Base mainnet
     address public accountsManager;
     mapping(address => uint256) public assetBalances;
     mapping(address => uint256) public freeMargin;
@@ -22,6 +24,9 @@ contract Account{
 
     event Deposit(address indexed user,  address indexed asset, uint256 amount);
     event Withdraw(address indexed recipient, address indexed asset, uint256 amount);
+    event LockMargin(address indexed user, address indexed asset, uint256 amount);
+    event UnlockMargin(address indexed user, address indexed asset, uint256 amount);
+    event ApplyDelta(address indexed user, address indexed asset, int256 delta);
 
     error InvalidAsset(address _asset);
     error ZeroAmount();
@@ -39,6 +44,19 @@ contract Account{
         _;
         onlyOnceInitialized = true;
     }
+
+    modifier onlyOwner(){
+        require(msg.sender == owner, "Account: caller is not the owner");
+        _;
+    }
+
+    //Reverse-mutex control
+    modifier onlyBalanceFlow{
+        require(msg.sender == accountsManager, "Account: caller is not the accounts manager"); 
+        require(IAccountsManager(accountsManager).balanceScopeActive(), "Account: balance scope is not active");
+        _;
+    }
+
     function initialize() onlyInitializing external {
         // Implementation of initialize function
     }
@@ -80,48 +98,41 @@ contract Account{
             IERC20(_asset).safeTransfer(_to, _amount);
         } else{
             IWETH(WETH).withdraw(_amount);
-            payable(_to).call{value: _amount}();
+            payable(_to).call{value: _amount}("");
         }
         emit Withdraw(_to, _asset, _amount);
     }
 
-    function openPosition() external lock{
-        // Implementation of openPosition function
+    function getSpecificAssetBalance(address _asset) external view returns(uint256){
+        return assetBalances[_asset];
     }
 
-    function _preOpenPosition() private {
-        // Implementation of _preOpenPosition function
+    //暂时先看USDC
+    function lockMargin(uint256 _margin) external onlyBalanceFlow{
+        // _margin一定小于余额 在market中check了
+        freeMargin[denominationAssetForAccounting] -= _margin;
+        emit LockMargin(msg.sender,denominationAssetForAccounting , _margin);
     }
 
-    function _postOpenPosition() private {
-        // Implementation of _postOpenPosition function
+    function unlockMargin(uint256 _margin) external onlyBalanceFlow{
+        freeMargin[denominationAssetForAccounting] += _margin;
+        emit UnlockMargin(msg.sender,denominationAssetForAccounting , _margin);
     }
 
-    function closePosition() external lock{
-        // Implementation of closePosition function
+    function getFreeMargin(address _asset) external view returns(uint256){
+        return freeMargin[_asset];
     }
 
-    function _preClosePosition() private {
-        // Implementation of _preClosePosition function
-    }
-
-    function _postClosePosition() private {
-        // Implementation of _postClosePosition function
-    }
-
-    function liquidatePosition() external lock{
-        // Implementation of liquidatePosition function
-    }
-
-    function _preLiquidatePosition() private {
-        // Implementation of _preLiquidatePosition function
-    }
-
-    function _postLiquidatePosition() private {
-        // Implementation of _postLiquidatePosition function
-    }
-
-    receive() external payable {
-        // Implementation of receive function
+    function applyDelta(address _asset, int256 _delta) external onlyBalanceFlow{
+        if(_delta == 0){
+            return;
+        } else if(_delta > 0){
+            assetBalances[_asset] += uint256(_delta);
+        } else{
+            assetBalances[_asset] = assetBalances[_asset] >= uint256(-_delta) ?
+                assetBalances[_asset] - uint256(-_delta) :
+                0;
+        }
+        emit ApplyDelta(msg.sender, _asset, _delta);
     }
 }

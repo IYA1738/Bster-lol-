@@ -147,7 +147,7 @@ contract BLPController is IBLPController{
         // Placeholder for post-deposit logic
     }
 
-    function getBLPPool() external view returns(address){
+    function getBLPPool() public view returns(address){
         return BLPPool;
     }
 
